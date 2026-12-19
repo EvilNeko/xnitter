@@ -44,7 +44,8 @@ class Config:
 
     bearer: str = DEFAULT_BEARER
     user_agent: str = DEFAULT_UA
-    # 假 cookie：X 只要格式合法即可，不需要真实登录态。
+    # X 登录态 Cookie：至少含 auth_token 与 ct0（见 README「X 登录凭据」）。
+    # 自 2026-12-11 起 X 不再接受纯伪造的 cookie，必须配置真实凭据。
     cookie: str = ""
     csrf: str = ""
 
@@ -90,7 +91,7 @@ class Config:
         cfg.media_max_bytes = _env_int("XNITTER_MEDIA_MAX_BYTES", cfg.media_max_bytes)
         cfg.log_level = os.environ.get("XNITTER_LOG_LEVEL", cfg.log_level).upper()
 
-        # 没显式给假 cookie 时，用格式合法的全零值兜底。
+        # 未配置时用全零占位，让进程仍能启动；此时 X 会返回 401/32。
         if not cfg.cookie:
             cfg.cookie = "auth_token=" + "0" * 40 + "; ct0=" + "0" * 160
         if not cfg.csrf:

@@ -7,7 +7,7 @@
 ## 特点
 
 - **零依赖**：只用 Python 3.9+ 标准库，无 pip 包、无 venv，一个进程跑完。
-- **无需凭据**：X 的 GraphQL 只校验 cookie 的「格式」，用一个公开的 Web Bearer + 格式合法的假 cookie 即可，因此不存在登录态过期的问题。
+- **登录态**：X 自 2026-12-11 起不再接受伪造 cookie，需要配置专用 X 账号的 `auth_token` + `ct0`（`XNITTER_COOKIE`）；否则 GraphQL 返回 `401 / code 32`。
 - **轻**：常驻内存约 15 MiB，单核 VPS 上无压力。
 - **输出严格对齐 Nitter 契约**：`timeline-item`、`tweet-content`、`Min-Id` 游标、RFC 822 `pubDate`、无 DOCTYPE、新→旧排序。
 
@@ -73,8 +73,29 @@ server {
 | `XNITTER_CACHE_TTL` | `60` | 响应缓存秒数 |
 | `XNITTER_PAGE_SIZE` | `20` | 单页条数 |
 | `XNITTER_RSS_MAX_ITEMS` | `25` | RSS 单次输出上限 |
-| `XNITTER_BEARER` / `XNITTER_COOKIE` / `XNITTER_CSRF` | 内置假凭据 | 一般不用改；X 更换 Bearer 时再覆盖 |
+| `XNITTER_COOKIE` | 空（全零占位） | **必需**：X 登录 Cookie，至少含 `auth_token`、`ct0`；建议放 root 600 的单独文件 |
+| `XNITTER_CSRF` | 自动取 `ct0` | 一般不用填；未显式设置时从 `XNITTER_COOKIE` 的 `ct0` 提取 |
+| `XNITTER_BEARER` | 内置 Web Bearer | 一般不用改；X 更换 Bearer 时再覆盖 |
 | `XNITTER_LOG_LEVEL` | `INFO` | 日志级别 |
+
+## X 登录凭据（2026-12-11 起必需）
+
+X 现在要求 GraphQL 请求带有效登录态。先登录一个专用 X 账号，在浏览器开发者工具里复制该会话的 cookie，至少取 `auth_token` 和 `ct0`。**不要把 cookie 提交进仓库。**
+
+推荐存到 root 600 的单独文件，由 systemd 额外加载：
+
+```bash
+sudo tee /etc/xnitter-auth.env >/dev/null <<'EOF'
+XNITTER_COOKIE=auth_token=粘贴这里; ct0=粘贴这里
+EOF
+sudo chmod 600 /etc/xnitter-auth.env
+```
+
+`deploy/xnitter.service` 已包含 `EnvironmentFile=-/etc/xnitter-auth.env`；部署后执行 `systemctl daemon-reload && systemctl restart xnitter`。
+
+验证：`journalctl -u xnitter -n 30` 不再出现 `401 ... code 32`，且 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/<user>/rss` 返回 `200`。
+
+cookie 失效时 X 仍返回 `401 / code 32`，需重新登录并更新 `auth_token`、`ct0`；服务不会自动登录刷新。
 
 ## 配合 AstrBot
 
@@ -95,8 +116,8 @@ server {
 
 1. `screen_name → 数字 uid`：先用 `api.fxtwitter.com/{name}`，失败再走 `UserByScreenName`。
 2. 时间线：`POST SearchTimeline`，变量 `{"rawQuery": "from:<user>", "product": "Latest"}`，从 `TimelineTimelineCursor` 拿翻页游标。
-3. 媒体时间线：`POST UserMedia`（这个接口的返回是严格时间序，且带媒体）。
-4. **所有 GraphQL 请求都必须用 POST**——GET 一律返回 `{"errors":[{"message":"Could not authenticate you","code":32}]}`。
+3. 媒体时间线：`POST UserMedia`（这个接口的返回是严格时间序，且带媒体）；它返回的 `TimelineTimelineModule` 把推文嵌在 `items[].item.itemContent` 里，`xn_parse._walk_entry` 已兼容。
+4. **所有 GraphQL 请求统一用 POST + JSON**，并带登录 cookie 与 `x-csrf-token`（等于 `ct0`）；缺少有效登录态会返回 `{"errors":[{"message":"Could not authenticate you","code":32}]}`。
 5. `queryId` 会随 X 发版漂移。权威表在 [fa0311/twitter-openapi](https://github.com/fa0311/twitter-openapi) 的 `src/config/placeholder.json`，失效时替换 `xn_api.py` 顶部的 `OPERATIONS` 即可。
 
 ## 已知限制
@@ -105,6 +126,7 @@ server {
 - 媒体代理只转发封面，不代理视频本体。
 - 翻页游标由 X 决定，偶尔缺失，那就只有第一页。
 - 上游 `queryId` 或风控变化时会失效，需要更新 `OPERATIONS` 或降低频率。
+- 登录 cookie 过期/被登出会让 GraphQL 返回 `401 / code 32`，需要手动更新 `XNITTER_COOKIE`；本服务不会自动刷新登录态。
 - Cloudflare 会缓存 RSS（边缘命中时不回源），最长滞后取决于你的缓存策略。
 
 ## 免责声明

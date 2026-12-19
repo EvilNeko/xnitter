@@ -11,6 +11,8 @@ Group=@SERVICE_USER@
 WorkingDirectory=@INSTALL_DIR@
 ExecStart=@PYTHON@ @INSTALL_DIR@/xnitter.py
 EnvironmentFile=-/etc/xnitter.env
+# 登录凭据单独放 root 600 的文件，避免写进普通配置
+EnvironmentFile=-/etc/xnitter-auth.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 Restart=always

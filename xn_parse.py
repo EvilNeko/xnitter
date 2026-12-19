@@ -348,6 +348,18 @@ def _iter_instructions(instructions: Any) -> Iterable[dict]:
 def _walk_entry(entry: dict):
     """产出 (tweet_result, is_pinned, social_context)。"""
     content = as_dict(entry.get("content"))
+
+    # TimelineTimelineModule：UserMedia 把多条推文装在
+    # content.items[].item.itemContent 里（2026-12 起实测的媒体时间线结构）。
+    wrapped_items = content.get("items")
+    if isinstance(wrapped_items, list):
+        for wrapped in wrapped_items:
+            item = as_dict(as_dict(wrapped).get("item")).get("itemContent")
+            if isinstance(item, dict) and item.get("itemType") == "TimelineTweet":
+                yield as_dict(item.get("tweet_results")).get("result"), False, \
+                    as_dict(as_dict(item.get("socialContext")).get("text")) or ""
+        return
+
     item = content.get("itemContent") or content.get("content")
     if isinstance(item, dict) and item.get("itemType") == "TimelineTweet":
         yield as_dict(item.get("tweet_results")).get("result"), False, \

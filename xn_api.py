@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""xnitter 的数据源：X 自己的 GraphQL 接口（POST + 假 cookie 即可）。
+"""xnitter 的数据源：X 自己的 Web GraphQL 接口（POST + 登录态 cookie）。
 
 为什么不复用 nitter：nitter 上游已停止开发、二进制被 X 拦截。这里换用 X 的
-Web GraphQL 接口，X 只校验 cookie 的「格式」，因此不需要真实登录态，
-也就不存在凭据过期问题。
+Web GraphQL 接口。2026-12-11 起 X 不再接受伪造 cookie，必须提供专用账号的
+auth_token + ct0（环境变量 XNITTER_COOKIE），否则会返回 401 / code 32。
 """
 from __future__ import annotations
 
@@ -155,6 +155,9 @@ class XClient:
         self._last_call = 0.0
         self._min_interval = 0.4
         self._opener = urllib.request.build_opener()
+        if "auth_token=" + "0" * 40 in cfg.cookie:
+            log.warning("未配置 X 登录 Cookie（XNITTER_COOKIE）：X 会返回 401/32，"
+                        "请按 README 配置 auth_token 与 ct0")
 
     # ------------------------------------------------------------ HTTP
 

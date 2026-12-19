@@ -92,6 +92,7 @@ cat <<EOF
 
 完成。接下来：
   1. 把 ${ENV_FILE} 里的 XNITTER_BASE_URL 改成对外域名，再 systemctl restart ${SERVICE_NAME}
-  2. nginx 把该域名反代到 127.0.0.1:${PORT}
-  3. 自测（会真连 X）：sudo -u ${SERVICE_USER} ${PYTHON} ${INSTALL_DIR}/xn_test.py
+  2. 写 /etc/xnitter-auth.env（chmod 600）：XNITTER_COOKIE=auth_token=...; ct0=...
+  3. nginx 把该域名反代到 127.0.0.1:${PORT}
+  4. 自测（会真连 X）：sudo -u ${SERVICE_USER} ${PYTHON} ${INSTALL_DIR}/xn_test.py
 EOF
